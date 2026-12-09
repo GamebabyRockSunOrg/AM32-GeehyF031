@@ -1,7 +1,12 @@
 #include <stdint.h>
 #include "eeprom.h"
+#include "targets.h"
 
 #pragma once
+
+#if defined(MCU_F031) || defined(MCU_G031)
+#define phase_lines ((1u << PHASE_A_EXTI_LINE) | (1u << PHASE_B_EXTI_LINE) | (1u << PHASE_C_EXTI_LINE))
+#endif
 
 extern EEprom_t eepromBuffer;
 extern uint32_t eeprom_address;
@@ -31,6 +36,7 @@ extern int16_t actual_current;
 extern uint16_t e_rpm;
 extern volatile uint32_t average_interval;
 extern volatile int16_t degrees_celsius;
+extern volatile uint8_t temp_comp_pwm;
 
 #ifdef STMICRO
 extern GPIO_TypeDef* current_GPIO_PORT;
@@ -49,7 +55,7 @@ extern int e_com_time;
 extern char EDT_ARM_ENABLE;
 extern char EDT_ARMED;
 extern uint16_t send_extended_dshot;
-#ifdef NEED_INPUT_READY
+#if defined(NEED_INPUT_READY) || defined(NXP)
 extern volatile char input_ready;
 #endif
 // typedef struct PID{

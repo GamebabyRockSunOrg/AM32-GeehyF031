@@ -1,5 +1,16 @@
 
 
+/*
+  ELF section placement for the flash layout tooling (app signature,
+  file name). Not meaningful for the SITL build and mach-o (macOS) has
+  a different section syntax, so it becomes a no-op there
+ */
+#ifdef __APPLE__
+#define AM32_FLASH_SECTION(name)
+#else
+#define AM32_FLASH_SECTION(name) __attribute__((section(name)))
+#endif
+
 #ifndef USE_MAKE
 // #define F031_DEV
 // #define FD6288_F051
@@ -34,6 +45,9 @@
 // #define GD32SKYSTARS25
 // #define GD32SKYSTARS30
 // #define GD32SKYSTARS40
+// #define EPROPELLED_G431_CAN
+// #define EPROPELLED_4in1_G431_CAN
+
 #endif
 
 // used to hold a port/pin in a single 16 bit integer
@@ -43,6 +57,39 @@
 // #define USE_ADC_INPUT
 // #define USE_ALKAS_DEBUG_LED
 
+#ifdef EPROPELLED_G431_CAN
+#define FIRMWARE_NAME "EPROPG4_40A"
+#define FILE_NAME "EPROPELLED_G431_CAN"
+#define DRONECAN_SUPPORT 1
+#define DRONECAN_NODE_NAME "com.epropelled.esc"
+#define DEAD_TIME 120
+#define HARDWARE_GROUP_G4_G
+#define TARGET_STALL_PROTECTION_INTERVAL 20000
+#define USE_SERIAL_TELEMETRY
+#define USE_RGB_LED
+#define CURRENT_OFFSET            1650
+#define MILLIVOLT_PER_AMP         -9      // Really it is 8.8; negative because current polarity is inverted on Single ESC
+#define TARGET_VOLTAGE_DIVIDER    107
+#define USE_LMT87
+#define HAVE_CONVERT_TEMPERATURE
+#endif
+
+#ifdef EPROPELLED_4in1_G431_CAN
+#define FIRMWARE_NAME "EPROPG4_40A"
+#define FILE_NAME "EPROPELLED_4in1_G431_CAN"
+#define DEAD_TIME 120
+#define DRONECAN_SUPPORT 1
+#define DRONECAN_NODE_NAME "com.epropelled.esc_4in1"
+#define HARDWARE_GROUP_G4_F
+#define TARGET_STALL_PROTECTION_INTERVAL 20000
+#define USE_SERIAL_TELEMETRY
+#define USE_RGB_LED
+#define CURRENT_OFFSET            1650
+#define MILLIVOLT_PER_AMP         13      // Really it is 13.2
+#define TARGET_VOLTAGE_DIVIDER    105
+#define USE_NTC
+#define HAVE_CONVERT_TEMPERATURE
+#endif
 
 #ifdef LUMENIER_12S_F421
 #define FIRMWARE_NAME "Lumenier 12s"
@@ -77,6 +124,30 @@
 #ifdef NEUTRON_SINGLE_L431
 #define FILE_NAME				"NEUTRON_SINGLE_L431"
 #define FIRMWARE_NAME           "Neutron L4 S"
+#define DEAD_TIME               70
+#define HARDWARE_GROUP_L4_N
+#define TARGET_VOLTAGE_DIVIDER  210
+#define CURRENT_OFFSET          498
+#define MILLIVOLT_PER_AMP        8
+#define USE_SERIAL_TELEMETRY
+#define USE_INTERNAL_AMP
+#endif
+
+#ifdef ELECTROCRAZE_100A_L431
+#define FILE_NAME				"ELECTROCRAZE_100A_L431"
+#define FIRMWARE_NAME           "ECRAZE 100A"
+#define DEAD_TIME               70
+#define HARDWARE_GROUP_L4_N
+#define TARGET_VOLTAGE_DIVIDER  210
+#define CURRENT_OFFSET          498
+#define MILLIVOLT_PER_AMP        8
+#define USE_SERIAL_TELEMETRY
+#define USE_INTERNAL_AMP
+#endif
+
+#ifdef ELECTROCRAZE_130A_L431
+#define FILE_NAME				"ELECTROCRAZE_130A_L431"
+#define FIRMWARE_NAME           "ECRAZE 130A"
 #define DEAD_TIME               70
 #define HARDWARE_GROUP_L4_N
 #define TARGET_VOLTAGE_DIVIDER  210
@@ -210,6 +281,7 @@
 #define LOOP_FREQUENCY_HZ 20000
 #define USE_LSE
 #define USE_LSE_BYPASS 0
+#define USE_SERIAL_TELEMETRY
 #endif
 
 #ifdef TBS_16S_L431_CAN
@@ -228,6 +300,36 @@
 #define LOOP_FREQUENCY_HZ 20000
 #define USE_LSE
 #define USE_LSE_BYPASS 1
+#define USE_SERIAL_TELEMETRY
+#endif
+
+#ifdef NES_80A_L431
+#define FIRMWARE_NAME "NES 80A"
+#define FILE_NAME "NES_80A_L431"
+#define DEAD_TIME 120
+#define HARDWARE_GROUP_L4_A
+#define HARDWARE_GROUP_L4_045
+#define TARGET_VOLTAGE_DIVIDER 210
+#define MILLIVOLT_PER_AMP 20
+#define RAMP_SPEED_LOW_RPM 1
+#define RAMP_SPEED_HIGH_RPM 1
+#define LOOP_FREQUENCY_HZ 20000
+#define USE_SERIAL_TELEMETRY
+#endif
+
+#ifdef NES_80A_L431_CAN
+#define FIRMWARE_NAME "NES 80A CAN"
+#define FILE_NAME "NES_80A_L431_CAN"
+#define DEAD_TIME 120
+#define HARDWARE_GROUP_L4_A
+#define HARDWARE_GROUP_L4_045
+#define DRONECAN_SUPPORT 1
+#define TARGET_VOLTAGE_DIVIDER 210
+#define MILLIVOLT_PER_AMP 20
+#define RAMP_SPEED_LOW_RPM 1
+#define RAMP_SPEED_HIGH_RPM 1
+#define LOOP_FREQUENCY_HZ 20000
+#define USE_SERIAL_TELEMETRY
 #endif
 
 #ifdef TBS_16S_L431
@@ -243,6 +345,7 @@
 #define LOOP_FREQUENCY_HZ 20000
 #define USE_LSE
 #define USE_LSE_BYPASS 1
+#define USE_SERIAL_TELEMETRY
 #endif
 
 #ifdef  REF_L431
@@ -350,6 +453,19 @@
 #define MILLIVOLT_PER_AMP 9
 #endif
 ///
+#ifdef AM32_SITL_CAN
+#define FIRMWARE_NAME "AM32 SITL"
+#define FILE_NAME "AM32_SITL_CAN"
+#define DRONECAN_SUPPORT 1
+#define DRONECAN_NODE_NAME "org.am32.sitl"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_SITL_A
+#define TARGET_STALL_PROTECTION_INTERVAL 20000
+#define TARGET_VOLTAGE_DIVIDER 110
+#define MILLIVOLT_PER_AMP 20
+#define CURRENT_OFFSET 0
+#endif
+
 #ifdef REF_G431
 #define FIRMWARE_NAME "Ref G431"
 #define FILE_NAME "REF_G431"
@@ -362,6 +478,26 @@
 #ifdef AS_G431
 #define FIRMWARE_NAME "AS G431"
 #define FILE_NAME "AS_G431"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_G4_C
+#define TARGET_STALL_PROTECTION_INTERVAL 20000
+#define USE_SERIAL_TELEMETRY
+#endif
+
+#ifdef AEDROX_G431
+#define FIRMWARE_NAME "AEDROX_G431"
+#define FILE_NAME "AEDROX_G431"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_G4_C
+#define TARGET_STALL_PROTECTION_INTERVAL 20000
+#define USE_SERIAL_TELEMETRY
+#endif
+
+#ifdef AEDROX_G431_CAN
+#define DRONECAN_NODE_NAME "aedrox.canesc"
+#define FIRMWARE_NAME "aedrox.can"
+#define DRONECAN_SUPPORT 1
+#define FILE_NAME "AEDROX_G431_CAN"
 #define DEAD_TIME 80
 #define HARDWARE_GROUP_G4_C
 #define TARGET_STALL_PROTECTION_INTERVAL 20000
@@ -395,12 +531,19 @@
 #define HARDWARE_GROUP_G4_D
 #define TARGET_STALL_PROTECTION_INTERVAL 20000
 #define USE_SERIAL_TELEMETRY
+
 #define VOLTAGE_ADC_PIN LL_GPIO_PIN_6
+#define VOLTAGE_ADC_PORT  GPIOA
 #define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_3
+
 #define CURRENT_ADC_PIN LL_GPIO_PIN_7
+#define CURRENT_ADC_PORT  GPIOA
 #define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+
 #define NTC_ADC_PIN LL_GPIO_PIN_1
+#define NTC_ADC_PORT  GPIOB
 #define NTC_ADC_CHANNEL LL_ADC_CHANNEL_12
+
 #define USE_ADC_1_2
 #define MILLIVOLT_PER_AMP 5
 #define TARGET_VOLTAGE_DIVIDER 480
@@ -417,22 +560,96 @@
 #define USE_HSE_BYPASS 0
 #endif
 
+#ifdef TEST_ST_01_G431
+#define FIRMWARE_NAME "ST_01_G431  "
+#define FILE_NAME "TEST_ST_01_G431"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_G4_E
+#define TARGET_STALL_PROTECTION_INTERVAL 12000
+#define USE_SERIAL_TELEMETRY
+#define VOLTAGE_ADC_PIN LL_GPIO_PIN_6
+#define VOLTAGE_ADC_PORT  GPIOA
+#define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_3
+#define CURRENT_ADC_PIN LL_GPIO_PIN_7
+#define CURRENT_ADC_PORT  GPIOA
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+#define NTC_ADC_PIN LL_GPIO_PIN_1
+#define NTC_ADC_PORT  GPIOB
+#define NTC_ADC_CHANNEL LL_ADC_CHANNEL_12
+#define USE_ADC_1_2
+#define MILLIVOLT_PER_AMP 25
+#define TARGET_VOLTAGE_DIVIDER 210
+#define NO_POLLING_START
+#define USE_PULSE_OUT
+#define RPM_PULSE_PORT GPIOB
+#define RPM_PULSE_PIN LL_GPIO_PIN_5
+#define USE_LED_STRIP
+#define WS2812_PIN LL_GPIO_PIN_8
+
+#define USE_HSE
+#undef HSE_VALUE
+#define HSE_VALUE 8000000
+#define USE_HSE_BYPASS 0
+#endif
+
+#ifdef TEST_ST_01_G431_CAN
+#define FIRMWARE_NAME "TESTG4_CAN"
+#define DRONECAN_SUPPORT 1
+#define DRONECAN_NODE_NAME "com.test_g431.esc"
+#define FILE_NAME "TEST_ST_01_G431_CAN"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_G4_E
+#define TARGET_STALL_PROTECTION_INTERVAL 12000
+#define USE_SERIAL_TELEMETRY
+#define VOLTAGE_ADC_PIN LL_GPIO_PIN_6
+#define VOLTAGE_ADC_PORT  GPIOA
+#define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_3
+#define CURRENT_ADC_PIN LL_GPIO_PIN_7
+#define CURRENT_ADC_PORT  GPIOA
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+#define NTC_ADC_PIN LL_GPIO_PIN_1
+#define NTC_ADC_PORT  GPIOB
+#define NTC_ADC_CHANNEL LL_ADC_CHANNEL_12
+#define USE_ADC_1_2
+#define MILLIVOLT_PER_AMP 25
+#define TARGET_VOLTAGE_DIVIDER 210
+#define NO_POLLING_START
+#define USE_PULSE_OUT
+#define RPM_PULSE_PORT GPIOB
+#define RPM_PULSE_PIN LL_GPIO_PIN_5
+#define USE_LED_STRIP
+#define WS2812_PIN LL_GPIO_PIN_8
+#define USE_HSE
+#undef HSE_VALUE
+#define HSE_VALUE 8000000
+#define USE_HSE_BYPASS 0
+#endif
+
 #ifdef SEQURE_G431_CAN
 #define FIRMWARE_NAME "SEQUREG4_CAN"
 #define FILE_NAME "SEQURE_G431_CAN"
 #define DRONECAN_SUPPORT 1
 #define DRONECAN_NODE_NAME "com.sequre.esc"
+// CAN termination pin on PB7, active high
+#define CAN_TERM_PIN GPIO_PORT_PIN(1, 7) // PB7
+#define CAN_TERM_POLARITY 1
 #define DEAD_TIME 80
 
 #define HARDWARE_GROUP_G4_D
 #define TARGET_STALL_PROTECTION_INTERVAL 20000
 #define USE_SERIAL_TELEMETRY
 #define VOLTAGE_ADC_PIN LL_GPIO_PIN_6
+#define VOLTAGE_ADC_PORT  GPIOA
 #define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_3
+
 #define CURRENT_ADC_PIN LL_GPIO_PIN_7
+#define CURRENT_ADC_PORT  GPIOA
 #define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+
 #define NTC_ADC_PIN LL_GPIO_PIN_1
+#define NTC_ADC_PORT  GPIOB
 #define NTC_ADC_CHANNEL LL_ADC_CHANNEL_12
+
 #define USE_ADC_1_2
 #define MILLIVOLT_PER_AMP 5
 #define TARGET_VOLTAGE_DIVIDER 480
@@ -530,6 +747,35 @@
 
 /*********************************************************************AT32F421
  * targets*********************************************/
+
+#ifdef  UAVOD_F421
+#define FIRMWARE_NAME "UAVOD_F421 "
+#define FILE_NAME "UAVOD_F421"
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define USE_SERIAL_TELEMETRY
+#define CURRENT_ADC_CHANNEL ADC_CHANNEL_3
+#define CURRENT_ADC_PIN GPIO_PINS_3
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_6
+#define VOLTAGE_ADC_PIN GPIO_PINS_6
+#endif
+
+
+#ifdef  GEPRC_12S_F421
+#define FIRMWARE_NAME "GEPRC_12S_F4"
+#define FILE_NAME "GEPRC_12S_F421"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define USE_SERIAL_TELEMETRY
+#define NO_CURRENT_SENSE
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_3
+#define VOLTAGE_ADC_PIN GPIO_PINS_3
+#define USE_NTC
+#define NTC_ADC_CHANNEL ADC_CHANNEL_2
+#define NTC_ADC_PIN GPIO_PINS_2
+#endif
 
 #ifdef ORQA_F421
 #define FIRMWARE_NAME "ORQA       "
@@ -632,6 +878,31 @@
 #define VOLTAGE_ADC_PIN GPIO_PINS_6
 #endif
 
+#ifdef  DEEPSPACE_TALOS_F421
+#define FIRMWARE_NAME "DEEPSPACE_F4"
+#define FILE_NAME "DEEPSPACE_TALOS_F421"
+#define DEAD_TIME 75
+#define HARDWARE_GROUP_AT_540
+#define HARDWARE_GROUP_AT_E
+#define USE_SERIAL_TELEMETRY
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_3
+#define VOLTAGE_ADC_PIN GPIO_PINS_3
+#define USE_LED_STRIP
+#define WS2812_PIN GPIO_PINS_4
+#endif
+
+#ifdef  SDMODEL_4IN1_F421
+#define FIRMWARE_NAME "SDMODEL_F4"
+#define FILE_NAME "SDMODEL_4IN1_F421"
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_AT_540
+#define HARDWARE_GROUP_AT_E
+#define USE_SERIAL_TELEMETRY
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_3
+#define VOLTAGE_ADC_PIN GPIO_PINS_3
+#define USE_SERIAL_TELEMETRY
+#endif
+
 #ifdef  FLYWOO_GOKU_F421
 #define FIRMWARE_NAME "FLYWOO_GOKU "
 #define FILE_NAME "FLYWOO_GOKU_F421"
@@ -691,6 +962,22 @@
 #define CURRENT_ADC_PIN GPIO_PINS_3
 #define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_6
 #define VOLTAGE_ADC_PIN GPIO_PINS_6
+#endif
+
+#ifdef SOE_A_F421
+#define FIRMWARE_NAME "SOE_A_F421"
+#define FILE_NAME "SOE_A_F421"
+#define DEAD_TIME 45
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define USE_SERIAL_TELEMETRY
+#define MILLIVOLT_PER_AMP 19
+#define CURRENT_OFFSET 0
+#define TARGET_VOLTAGE_DIVIDER 110
+#define CURRENT_ADC_CHANNEL ADC_CHANNEL_6
+#define CURRENT_ADC_PIN GPIO_PINS_6
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_3
+#define VOLTAGE_ADC_PIN GPIO_PINS_3
 #endif
 
 #ifdef ZTW_A_F421
@@ -823,7 +1110,7 @@
 
 #ifdef NEUTRON_2_6S_AIO_F421
 #define FIRMWARE_NAME "Neutron AIO"
-#define FILE_NAME "NEUTRON_2_6S_AIO"
+#define FILE_NAME "NEUTRON_2_6S_AIO_F421"
 #define DEAD_TIME 40
 #define HARDWARE_GROUP_AT_B
 #define HARDWARE_GROUP_AT_045
@@ -1044,6 +1331,15 @@
 /***************************************End Generic
  * *****************************************/
 
+#ifdef  FLYCOLOR_F421
+#define FIRMWARE_NAME "FLYCOLOR_F4 "
+#define FILE_NAME "FLYCOLOR_F421"
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_540
+#define USE_SERIAL_TELEMETRY
+#endif
+
 #ifdef  MAXKGO_F421
 #define FIRMWARE_NAME "MAXKGO_F4 "
 #define FILE_NAME "MAXKGO_F421"
@@ -1064,6 +1360,38 @@
 #define FIRMWARE_NAME "FLIPSKY_F4 "
 #define FILE_NAME "FLIPSKY_F421"
 #define DEAD_TIME 80
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_540
+#define USE_SERIAL_TELEMETRY
+#define TARGET_VOLTAGE_DIVIDER 210
+#define MILLIVOLT_PER_AMP 10
+#define RAMP_SPEED_LOW_RPM 2
+#define CURRENT_ADC_CHANNEL ADC_CHANNEL_3
+#define CURRENT_ADC_PIN GPIO_PINS_3
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_6
+#define VOLTAGE_ADC_PIN GPIO_PINS_6
+#endif
+
+#ifdef  MAXKGO_V1_F421
+#define FIRMWARE_NAME "MAXKGO_F4 "
+#define FILE_NAME "MAXKGO_V1_F421"
+#define DEAD_TIME 130
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_540
+#define USE_SERIAL_TELEMETRY
+#define TARGET_VOLTAGE_DIVIDER 210
+#define MILLIVOLT_PER_AMP 10
+#define RAMP_SPEED_LOW_RPM 2
+#define CURRENT_ADC_CHANNEL ADC_CHANNEL_3
+#define CURRENT_ADC_PIN GPIO_PINS_3
+#define VOLTAGE_ADC_CHANNEL ADC_CHANNEL_6
+#define VOLTAGE_ADC_PIN GPIO_PINS_6
+#endif
+
+#ifdef  FLIPSKY_V1_F421
+#define FIRMWARE_NAME "FLIPSKY_F4 "
+#define FILE_NAME "FLIPSKY_V1_F421"
+#define DEAD_TIME 130
 #define HARDWARE_GROUP_AT_B
 #define HARDWARE_GROUP_AT_540
 #define USE_SERIAL_TELEMETRY
@@ -1303,6 +1631,21 @@
 #define THREE_CELL_MAX
 #endif
 
+#ifdef  TBS_MINI3D_F421
+#define FIRMWARE_NAME           "TBS Mini3d"
+#define FILE_NAME                "TBS_MINI3D_F421"
+#define DEAD_TIME               120
+#define HARDWARE_GROUP_AT_045
+#define HARDWARE_GROUP_AT_B
+#define USE_INVERTED_HIGH
+#define TARGET_MIN_BEMF_COUNTS 3
+#define NO_POLLING_STARTUP
+#define USE_STARTUP_BOOST
+#define THREE_CELL_MAX
+#define RAMP_SPEED_LOW_RPM 8
+#define RAMP_SPEED_HIGH_RPM 16
+#endif
+
 #ifdef TBS_12S_F421
 #define FIRMWARE_NAME "TBS 12S"
 #define FILE_NAME "TBS_12S_F421"
@@ -1374,6 +1717,17 @@
 #ifdef  AIKON_AT_04_F421
 #define FIRMWARE_NAME "AIKON F421  "
 #define FILE_NAME "AIKON_AT_04_F421"
+#define DEAD_TIME 80
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define USE_SERIAL_TELEMETRY
+#define MILLIVOLT_PER_AMP 34
+#define CURRENT_OFFSET 400 // millivolts
+#endif
+
+#ifdef  ELECTROCRAZE_35A_F421
+#define FIRMWARE_NAME "ECRAZE 35A  "
+#define FILE_NAME "ELECTROCRAZE_35A_F421"
 #define DEAD_TIME 80
 #define HARDWARE_GROUP_AT_B
 #define HARDWARE_GROUP_AT_045
@@ -1878,6 +2232,15 @@
 #define HARDWARE_GROUP_F0_405
 #endif
 
+#ifdef BOTDRIVE_F051
+#define FILE_NAME "BOTDRIVE_F051"
+#define FIRMWARE_NAME "BOTDRIVE_F0 "
+#define DEAD_TIME 30
+#define HARDWARE_GROUP_F0_U
+#define USE_SERIAL_TELEMETRY
+#define HARDWARE_GROUP_F0_405
+#endif
+
 #ifdef  ASCENT_TEST_F051
 #define FIRMWARE_NAME "Sequre F0 "
 #define FILE_NAME "ASCENT_TEST_F051"
@@ -1900,6 +2263,26 @@
 #define HARDWARE_GROUP_F0_A
 #define TARGET_VOLTAGE_DIVIDER 65
 #define USE_SERIAL_TELEMETRY
+#endif
+
+#ifdef OPENESC_30_F421
+#define FIRMWARE_NAME "OpenESC 30  "
+#define FILE_NAME "OPENESC_30_F421"
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define NO_VOLTAGE_SENSE
+#define NO_CURRENT_SENSE
+#endif
+
+#ifdef OPENESC_20_F421
+#define FIRMWARE_NAME "OpenESC 20  "
+#define FILE_NAME "OPENESC_20_F421"
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_AT_B
+#define HARDWARE_GROUP_AT_045
+#define NO_VOLTAGE_SENSE
+#define NO_CURRENT_SENSE
 #endif
 
 #ifdef FD6288_F051
@@ -2359,6 +2742,22 @@
 #define USE_SERIAL_TELEMETRY
 #endif
 
+#ifdef XRC_F051
+#define FILE_NAME "XRC_F051"
+#define FIRMWARE_NAME "XRC TECH F0 "
+#define DEAD_TIME 45 
+#define HARDWARE_GROUP_F0_B
+#define MILLIVOLT_PER_AMP 50
+#define CURRENT_OFFSET 0
+#define TARGET_VOLTAGE_DIVIDER 110
+#define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_6
+#define VOLTAGE_ADC_PIN LL_GPIO_PIN_6
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_3
+#define CURRENT_ADC_PIN LL_GPIO_PIN_3
+#define USE_SERIAL_TELEMETRY
+#define TARGET_STALL_PROTECTION_INTERVAL 9000
+#endif
+
 /*******************************   G071 Targets
  * *********************************/
 
@@ -2426,6 +2825,23 @@
 #define SIXTY_FOUR_KB_MEMORY
 #endif
 
+#ifdef  SKYSTARS_12S_G071
+#define FILE_NAME "SKYSTARS_12S_G071"
+#define FIRMWARE_NAME "SKYSTARS_G0 "
+#define DEAD_TIME 60
+#define HARDWARE_GROUP_G0_L
+#define USE_SERIAL_TELEMETRY
+#define SIXTY_FOUR_KB_MEMORY
+#define TARGET_VOLTAGE_DIVIDER 285
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+#define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_5
+#define CURRENT_ADC_PIN LL_GPIO_PIN_4
+#define VOLTAGE_ADC_PIN LL_GPIO_PIN_5
+#define RAMP_SPEED_LOW_RPM 2
+#define RAMP_SPEED_HIGH_RPM 4
+#define USE_INVERTED_LOW
+#endif
+
 #ifdef GEN_64K_G071
 #define FILE_NAME "GEN_64K_G071"
 #define FIRMWARE_NAME "G071 64kESC "
@@ -2435,6 +2851,36 @@
 #define HARDWARE_GROUP_G0_A
 #define USE_SERIAL_TELEMETRY
 #define SIXTY_FOUR_KB_MEMORY
+#endif
+
+#ifdef  ZTW_A_HV_G071
+#define FILE_NAME "ZTW_A_HV_G071"
+#define FIRMWARE_NAME "ZTW_A_HV_G0 "
+#define DEAD_TIME 60
+#define MILLIVOLT_PER_AMP 20
+#define CURRENT_OFFSET 0
+#define HARDWARE_GROUP_G0_A
+#define USE_SERIAL_TELEMETRY
+#define SIXTY_FOUR_KB_MEMORY
+#define RAMP_SPEED_LOW_RPM 2
+#define RAMP_SPEED_HIGH_RPM 4
+#endif
+
+#ifdef  ZTW_A_LV_G071
+#define FILE_NAME "ZTW_A_LV_G071"
+#define FIRMWARE_NAME "ZTW_A_LV_G0 "
+#define DEAD_TIME 30
+#define MILLIVOLT_PER_AMP 33
+#define TARGET_VOLTAGE_DIVIDER 210
+#define CURRENT_OFFSET 0
+#define HARDWARE_GROUP_G0_A
+#define USE_SERIAL_TELEMETRY
+#define SIXTY_FOUR_KB_MEMORY
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_0
+#define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_1
+#define CURRENT_ADC_PIN LL_GPIO_PIN_0
+#define VOLTAGE_ADC_PIN LL_GPIO_PIN_1
+#define USE_LED_STRIP
 #endif
 
 #ifdef  TBS_4IN1_G071
@@ -2623,6 +3069,20 @@
 #define CURRENT_ADC_PIN LL_GPIO_PIN_4
 #endif
 
+#ifdef ATOL50A_G071
+#define FILE_NAME "ATOL50A_G071"
+#define FIRMWARE_NAME "ATOL 50A G0 "
+#define DEAD_TIME 60
+#define MILLIVOLT_PER_AMP 15
+#define CURRENT_OFFSET 4
+#define HARDWARE_GROUP_G0_A
+#define USE_SERIAL_TELEMETRY
+#define TARGET_VOLTAGE_DIVIDER 121
+#define SIXTY_FOUR_KB_MEMORY
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_5
+#define CURRENT_ADC_PIN LL_GPIO_PIN_5
+#endif
+
 #ifdef  AORC_GP_G071                 // GP version
 #define FILE_NAME "AORC_GP_G071"
 #define FIRMWARE_NAME "AORC_GP_G071"
@@ -2737,6 +3197,27 @@
 #define RPM_PULSE_PIN LL_GPIO_PIN_5
 #endif
 
+#ifdef  FT_12S_100A_G071 
+#define FILE_NAME "FT_12S_100A "
+#define FIRMWARE_NAME "FT_12S_100A_G071"
+#define DEAD_TIME 60
+#define MILLIVOLT_PER_AMP 11
+#define TARGET_STALL_PROTECTION_INTERVAL 9000
+#define TARGET_VOLTAGE_DIVIDER 210
+#define HARDWARE_GROUP_G0_A
+#define USE_SERIAL_TELEMETRY
+#define SIXTY_FOUR_KB_MEMORY
+#define CURRENT_ADC_CHANNEL LL_ADC_CHANNEL_4
+#define CURRENT_ADC_PIN LL_GPIO_PIN_4
+#define RAMP_SPEED_LOW_RPM 2
+#define RAMP_SPEED_HIGH_RPM 2
+#define TARGET_MIN_BEMF_COUNTS 3
+#define USE_LED_STRIP
+#define USE_PULSE_OUT
+#define RPM_PULSE_PORT GPIOB
+#define RPM_PULSE_PIN LL_GPIO_PIN_5
+#endif
+
 #ifdef  SEQURE_TOP_G071
 #define FILE_NAME "SEQURE_TOP_G071"
 #define FIRMWARE_NAME "SEQURE TOP  "
@@ -2795,6 +3276,18 @@
 #ifdef NEUTRONRC_G071
 #define FILE_NAME "NEUTRONRC_G071"
 #define FIRMWARE_NAME "NeutronRC G0"
+#define DEAD_TIME 60
+#define MILLIVOLT_PER_AMP 33
+#define CURRENT_OFFSET 0
+#define TARGET_VOLTAGE_DIVIDER 210
+#define HARDWARE_GROUP_G0_N
+#define USE_SERIAL_TELEMETRY
+#define SIXTY_FOUR_KB_MEMORY
+#endif
+
+#ifdef ELECTROCRAZE_70A_G071
+#define FILE_NAME "ELECTROCRAZE_70A_G071"
+#define FIRMWARE_NAME "ECRAZE 70A"
 #define DEAD_TIME 60
 #define MILLIVOLT_PER_AMP 33
 #define CURRENT_OFFSET 0
@@ -3065,6 +3558,23 @@
 #define VOLTAGE_ADC_CHANNEL LL_ADC_CHANNEL_7
 #endif
 
+//FRDM_MCXA153
+#ifdef FRDM_A153
+#define FILE_NAME				"FRDM_A153"
+#define FIRMWARE_NAME           "FRDM_MCXA153"
+#define NEED_INPUT_READY
+#define DEAD_TIME               70
+#define HARDWARE_GROUP_NXP_MCXA153
+#define TARGET_VOLTAGE_DIVIDER  100	//10k and 100k, but end voltage is in centivolts
+#define CURRENT_OFFSET          0 	//millivolts
+#define MILLIVOLT_PER_AMP       20
+#define USE_SERIAL_TELEMETRY
+#define USE_LED_STRIP
+#define NUM_LEDS 1		//Amount of APA102 RGB LEDS
+#define BRIGHTNESS 3	//Can be from 0 to 31
+#define RESET 0			//Not used for anything but needed to build correctly
+#endif
+
 #ifdef  CRAWLMASTER_F031
 #define FILE_NAME "CRAWLMASTER_F031"
 #define FIRMWARE_NAME "HH CM F031"
@@ -3108,7 +3618,19 @@
 #define CURRENT_OFFSET 0
 #define HARDWARE_GROUP_G031_A
 #define USE_SERIAL_TELEMETRY
-#define NO_POLLING_START
+//#define NO_POLLING_START
+#endif
+
+#ifdef AIRHEART_SINGLE_G031
+#define FILE_NAME "AIRHEART_SINGLE_G031"
+#define FIRMWARE_NAME "AirHeart Sgl"
+#define DEAD_TIME 60
+#define MILLIVOLT_PER_AMP 39
+#define CURRENT_OFFSET 0
+#define TARGET_VOLTAGE_DIVIDER 230
+#define HARDWARE_GROUP_G031_A
+#define USE_SERIAL_TELEMETRY
+//#define NO_POLLING_START
 #endif
 
 /*****************************************************CH32V203 targets
@@ -3957,6 +4479,12 @@
 
 #endif
 
+#ifdef HARDWARE_GROUP_SITL_A
+
+#define MCU_SITL
+
+#endif
+
 #ifdef HARDWARE_GROUP_G4_A
 
 #define MCU_G431
@@ -4151,6 +4679,206 @@
 
 #define INPUT_DMA_CHANNEL LL_DMA_CHANNEL_1
 #define DMA_HANDLE_TYPE_DEF hdma_tim15_ch1
+#define IC_DMA_IRQ_NAME DMA1_Channel1_IRQn
+
+#define PHASE_A_GPIO_LOW LL_GPIO_PIN_15
+#define PHASE_A_GPIO_PORT_LOW GPIOB
+#define AF_A_LOW LL_GPIO_AF_4
+#define PHASE_A_GPIO_HIGH LL_GPIO_PIN_10
+#define PHASE_A_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_B_GPIO_LOW LL_GPIO_PIN_14
+#define PHASE_B_GPIO_PORT_LOW GPIOB
+#define PHASE_B_GPIO_HIGH LL_GPIO_PIN_9
+#define PHASE_B_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_C_GPIO_LOW LL_GPIO_PIN_13
+#define PHASE_C_GPIO_PORT_LOW GPIOB
+#define PHASE_C_GPIO_HIGH LL_GPIO_PIN_8
+#define PHASE_C_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_C_COMP LL_COMP_INPUT_MINUS_IO2 // pa0
+#define PHASE_B_COMP LL_COMP_INPUT_MINUS_IO1 // pa4
+#define PHASE_A_COMP LL_COMP_INPUT_MINUS_IO1 // pa5
+
+#define PHASE_C_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_B_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_A_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO2  //pa3
+
+#define PHASE_C_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_C_COMP_NUMBER COMP1
+
+#define PHASE_B_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_B_COMP_NUMBER COMP1
+
+#define PHASE_A_EXTI_LINE LL_EXTI_LINE_22
+#define PHASE_A_COMP_NUMBER COMP2
+
+#endif
+
+#ifdef HARDWARE_GROUP_G4_G
+
+#define MCU_G431  //This is like a pointer to all setting of G431
+
+#define INPUT_PIN LL_GPIO_PIN_2
+#define INPUT_PIN_PORT GPIOA
+#define IC_TIMER_CHANNEL LL_TIM_CHANNEL_CH1
+#define IC_TIMER_REGISTER TIM15
+#define IC_TIMER_POINTER htim15
+
+#define USE_TIMER_15_CHANNEL_1	 //Set up for Dshot throttle
+#define INPUT_DMA_CHANNEL LL_DMA_CHANNEL_1
+#define DMA_HANDLE_TYPE_DEF hdma_tim15_ch1
+#define IC_DMA_IRQ_NAME DMA1_Channel1_IRQn
+
+#define PHASE_A_GPIO_LOW LL_GPIO_PIN_9 //INLA
+#define PHASE_A_GPIO_PORT_LOW GPIOB
+#define AF_A_LOW LL_GPIO_AF_12
+#define PHASE_A_GPIO_HIGH LL_GPIO_PIN_10 //INHA
+#define PHASE_A_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_B_GPIO_LOW LL_GPIO_PIN_0 //INLB
+#define PHASE_B_GPIO_PORT_LOW GPIOB
+#define PHASE_B_GPIO_HIGH LL_GPIO_PIN_9 //INHB
+#define PHASE_B_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_C_GPIO_LOW LL_GPIO_PIN_13	//INLC
+#define PHASE_C_GPIO_PORT_LOW GPIOC
+#define AF_C_LOW  LL_GPIO_AF_4
+#define PHASE_C_GPIO_HIGH LL_GPIO_PIN_8 //INHC
+#define PHASE_C_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_A_COMP LL_COMP_INPUT_MINUS_IO2 // pa0
+#define PHASE_B_COMP LL_COMP_INPUT_MINUS_IO1 // pa4
+#define PHASE_C_COMP LL_COMP_INPUT_MINUS_IO1 // pa5
+
+#define PHASE_A_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_B_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_C_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO2  //pa3
+
+#define PHASE_A_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_A_COMP_NUMBER COMP1
+
+#define PHASE_B_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_B_COMP_NUMBER COMP1
+
+#define PHASE_C_EXTI_LINE LL_EXTI_LINE_22
+#define PHASE_C_COMP_NUMBER COMP2
+
+/*ADC PIN DEFINITIONS*/
+#define VOLTAGE_ADC_PIN 				LL_GPIO_PIN_6		//VSENVM PA6
+#define VOLTAGE_ADC_CHANNEL 		LL_ADC_CHANNEL_3
+#define VOLTAGE_ADC_PORT        GPIOA
+
+#define CURRENT_ADC_PIN 				LL_GPIO_PIN_7		//ISENA PA7
+#define CURRENT_ADC_CHANNEL 		LL_ADC_CHANNEL_4
+#define CURRENT_ADC_PORT        GPIOA
+
+#define NTC_ADC_PIN 					  LL_GPIO_PIN_1		//TEMPERATURE PB1
+#define NTC_ADC_CHANNEL 				LL_ADC_CHANNEL_12
+#define NTC_ADC_PORT            GPIOB
+
+#define USE_ADC_1_2
+
+#define USE_8323RH_ENABLE
+#define RED_PORT    					GPIOB
+#define RED_PIN     					LL_GPIO_PIN_2
+#define GREEN_PORT  					GPIOB
+#define GREEN_PIN   					LL_GPIO_PIN_10
+#define BLUE_PORT   					GPIOB
+#define BLUE_PIN    					LL_GPIO_PIN_11
+
+/* Configure DRV8323RH  */
+#define NFAULT_PIN            LL_GPIO_PIN_4
+#define NFAULT_PORT           GPIOB
+#define ENABLE_PIN            LL_GPIO_PIN_5
+#define ENABLE_PORT           GPIOB
+#endif
+
+#ifdef HARDWARE_GROUP_G4_F
+
+#define MCU_G431  //This is like a pointer to all setting of G431
+
+#define INPUT_PIN LL_GPIO_PIN_4
+#define INPUT_PIN_PORT GPIOB
+#define IC_TIMER_CHANNEL LL_TIM_CHANNEL_CH1
+#define IC_TIMER_REGISTER TIM3
+#define IC_TIMER_POINTER htim3
+
+#define USE_TIMER_3_CHANNEL_1	 //Set up for Dshot throttle
+#define INPUT_DMA_CHANNEL LL_DMA_CHANNEL_1
+#define DMA_HANDLE_TYPE_DEF hdma_tim3_ch1
+#define IC_DMA_IRQ_NAME DMA1_Channel1_IRQn
+
+#define PHASE_A_GPIO_LOW LL_GPIO_PIN_0 //INLA
+#define PHASE_A_GPIO_PORT_LOW GPIOF
+#define AF_A_LOW LL_GPIO_AF_6
+#define PHASE_A_GPIO_HIGH LL_GPIO_PIN_10 //INHA
+#define PHASE_A_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_B_GPIO_LOW LL_GPIO_PIN_0 //INLB
+#define PHASE_B_GPIO_PORT_LOW GPIOB
+#define PHASE_B_GPIO_HIGH LL_GPIO_PIN_9 //INHB
+#define PHASE_B_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_C_GPIO_LOW LL_GPIO_PIN_7	//INLC
+#define PHASE_C_GPIO_PORT_LOW GPIOA
+#define AF_C_LOW  LL_GPIO_AF_6
+#define PHASE_C_GPIO_HIGH LL_GPIO_PIN_8 //INHC
+#define PHASE_C_GPIO_PORT_HIGH GPIOA
+
+#define PHASE_A_COMP LL_COMP_INPUT_MINUS_IO2 // pa0
+#define PHASE_B_COMP LL_COMP_INPUT_MINUS_IO1 // pa4
+#define PHASE_C_COMP LL_COMP_INPUT_MINUS_IO1 // pa5
+
+#define PHASE_A_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_B_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO1  //pa1
+#define PHASE_C_INPUT_PLUS  LL_COMP_INPUT_PLUS_IO2  //pa3
+
+#define PHASE_A_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_A_COMP_NUMBER COMP1
+
+#define PHASE_B_EXTI_LINE LL_EXTI_LINE_21
+#define PHASE_B_COMP_NUMBER COMP1
+
+#define PHASE_C_EXTI_LINE LL_EXTI_LINE_22
+#define PHASE_C_COMP_NUMBER COMP2
+
+/*ADC PIN DEFINITIONS*/
+#define VOLTAGE_ADC_PIN 				LL_GPIO_PIN_6		//VSENVM PA6  ADC2_IN3,
+#define VOLTAGE_ADC_CHANNEL 		LL_ADC_CHANNEL_3
+#define VOLTAGE_ADC_PORT        GPIOA
+
+#define CURRENT_ADC_PIN 				LL_GPIO_PIN_1		//ISENVM  PF1 ADC2_IN10
+#define CURRENT_ADC_CHANNEL 		LL_ADC_CHANNEL_10
+#define CURRENT_ADC_PORT        GPIOF
+
+#define NTC_ADC_PIN 					  LL_GPIO_PIN_2		//TEMPERATURE PA2  ADC1_IN3,
+#define NTC_ADC_CHANNEL 				LL_ADC_CHANNEL_3
+#define NTC_ADC_PORT            GPIOA
+
+#define USE_ADC_1_2
+
+#define RED_PORT    					GPIOA
+#define RED_PIN     					LL_GPIO_PIN_15
+#define GREEN_PORT  					GPIOB
+#define GREEN_PIN   					LL_GPIO_PIN_3
+#define BLUE_PORT   					GPIOB
+#define BLUE_PIN    					LL_GPIO_PIN_5
+#endif
+
+#ifdef HARDWARE_GROUP_G4_E
+
+#define MCU_G431
+#define USE_TIMER_3_CHANNEL_1
+#define INPUT_PIN LL_GPIO_PIN_4
+#define INPUT_PIN_PORT GPIOB
+#define IC_TIMER_CHANNEL LL_TIM_CHANNEL_CH1
+#define IC_TIMER_REGISTER TIM3
+#define IC_TIMER_POINTER htim3
+
+#define INPUT_DMA_CHANNEL LL_DMA_CHANNEL_1
+#define DMA_HANDLE_TYPE_DEF hdma_tim3_ch1
 #define IC_DMA_IRQ_NAME DMA1_Channel1_IRQn
 
 #define PHASE_A_GPIO_LOW LL_GPIO_PIN_15
@@ -4936,6 +5664,75 @@
 
 #endif
 
+//NXP hardware group of the MCXA153
+#ifdef     HARDWARE_GROUP_NXP_MCXA153
+
+#define    MCU_A153
+
+//This is the Dshot/PWM input pin
+#define    INPUT_PIN            	2		//P1.2
+#define    INPUT_PIN_PORT        	PORT1
+#define    INPUT_PIN_GPIO			GPIO1
+#define    INPUT_PIN_CAPTURE_INP	1		//CT_INP0, check datasheet for correct value
+#define    INPUT_PIN_ALT_FUNC		5		//CTIMER Capture input
+
+//This is the Dshot/PWM timer
+#define    IC_TIMER_REGISTER    	CTIMER0
+
+//This is the DMA used for the Dshot/PWM data transfer
+#define    INPUT_DMA_CHANNEL       	0 				//DMA channel 0
+#define    IC_DMA_IRQ_NAME         	DMA_CH0_IRQn
+
+//Assign the pins/PORTs/GPIOs for each gate signal
+#define PHASE_A_PIN_LOW       		0		//Pin number
+#define PHASE_A_PORT_LOW   			PORT3	//PORT number
+#define PHASE_A_GPIO_LOW   			GPIO3	//GPIO number
+#define PHASE_A_PIN_HIGH       		1
+#define PHASE_A_PORT_HIGH    		PORT3
+#define PHASE_A_GPIO_HIGH			GPIO3
+
+#define PHASE_B_PIN_LOW         	8
+#define PHASE_B_PORT_LOW     		PORT3
+#define PHASE_B_GPIO_LOW			GPIO3
+#define PHASE_B_PIN_HIGH      		9
+#define PHASE_B_PORT_HIGH   		PORT3
+#define PHASE_B_GPIO_HIGH			GPIO3
+
+#define PHASE_C_PIN_LOW       		10
+#define PHASE_C_PORT_LOW   			PORT3
+#define PHASE_C_GPIO_LOW			GPIO3
+#define PHASE_C_PIN_HIGH   			11
+#define PHASE_C_PORT_HIGH			PORT3
+#define PHASE_C_GPIO_HIGH			GPIO3
+
+#define PHASE_A_COMP_INP  	3  		//P1.0 COMP0_IN3
+#define PHASE_A_COMP_UNIT 	CMP0
+#define PHASE_B_COMP_INP  	3  		//P1.1 COMP1_IN3
+#define PHASE_B_COMP_UNIT 	CMP1
+#define PHASE_C_COMP_INP  	1  		//P1.3 COMP0_IN1
+#define PHASE_C_COMP_UNIT 	CMP0
+
+#define COMMON_COMP0_INP	0		//P2.2 COMP0_IN0
+#define COMMON_COMP1_INP	0		//P2.3 COMP1_IN0
+
+//Assign UART pins and module
+#define SERIAL_TELEMETRY				LPUART1
+#define SERIAL_TELEMETRY_MODULE 		1
+#define SERIAL_TELEMETRY_TX_PORT 		PORT1	//P1.9
+#define SERIAL_TELEMETRY_TX_PIN 		9
+#define SERIAL_TELEMETRY_TX_ALT_FUNC 	2
+
+//Assign ADC pins and channels
+#define CURRENT_SENSE_ADC_PIN     	7		//P2.7
+#define VOLTAGE_SENSE_ADC_PIN      	16		//P2.16
+#define SENSE_ADC_PORT 				PORT2
+
+#define CURRENT_ADC_CHANNEL         7
+#define VOLTAGE_ADC_CHANNEL         6
+#define TEMP_ADC_CHANNEL 			26
+
+//#define LOOP_FREQUENCY_HZ 10000
+#endif
 /************************************ G031 Hardware Groups
  * ************************************************/
 
@@ -5323,11 +6120,46 @@
 #define USE_ADC
 #endif
 
+//NXP MCXA153/133
+#ifdef MCU_A153
+//#define STMICRO
+#define NXP
+#define CPU_FREQUENCY_MHZ   96		//Is the CPU/System clock, main_clk is 192MHz
+#ifndef EEPROM_START_ADD
+#define EEPROM_START_ADD  (uint32_t)0xE000		//Flash is 128kB, sector is 8kB, we use 64kB flash
+#endif
+
+//Assign correct timer functions to timers
+#define INTERVAL_TIMER     CTIMER2
+#define TEN_KHZ_TIMER      LPTMR0
+#define UTILITY_TIMER      SysTick
+#define COM_TIMER          CTIMER1
+#define TIM1_AUTORELOAD    8000		//Reloads the PWM at 24kHz. 192MHz clock for FlexPWM
+
+//Define the DMA channels used
+#define DMA_CH_DshotPWM			0
+#define DMA_CH_DshotPWM_IRQ		DMA_CH0_IRQn
+#define DMA_CH_ADC				1
+#define DMA_CH_ADC_IRQ			DMA_CH1_IRQn
+#define DMA_CH_UART				2
+#define DMA_CH_UART_IRQ			DMA_CH2_IRQn
+
+#ifndef TARGET_MIN_BEMF_COUNTS
+#define TARGET_MIN_BEMF_COUNTS 3
+#endif
+
+//Assign interrupt routines
+#define COM_TIMER_IRQ 				CTIMER1_IRQn
+#define DSHOT_PRIORITY_THRESHOLD 	60
+#define COMP0_IRQ 					CMP0_IRQn
+#define COMP1_IRQ 					CMP1_IRQn
+#define USE_ADC
+#endif
 
 #ifdef MCU_CH32V203
 #define WCH
 #define NEED_INPUT_READY
-#define ERASED_FLASH_BYTE    0x39
+#define ERASED_FLASH_BYTE    0x39                   // erased flash reads 0xE339; configurator defaults write 0xFF
 #define CPU_FREQUENCY_MHZ    48                     //PWM freq is 48MHz, CPU freq is 96MHz
 #define EEPROM_START_ADD     (uint32_t)0x0800f800
 #define INTERVAL_TIMER       TIM4
@@ -5349,6 +6181,30 @@
   #define COMPARATOR_IRQ   EXTI2_IRQn
 #endif
 
+#endif
+
+#ifdef MCU_SITL
+// software in the loop simulation, emulating a G431 class MCU with the
+// hardware replaced by a motor/battery simulation. See Mcu/SITL
+#define STMICRO
+#define CPU_FREQUENCY_MHZ 160
+#ifndef EEPROM_START_ADD
+#define EEPROM_START_ADD (uint32_t)0x0800F800
+#endif
+#define INTERVAL_TIMER TIM2
+#define TEN_KHZ_TIMER TIM6
+#define UTILITY_TIMER TIM17
+#define COM_TIMER TIM16
+#define APPLICATION_ADDRESS 0x08001000
+#define TARGET_MIN_BEMF_COUNTS 3
+#define COMPARATOR_IRQ SITL_IRQ_COMP
+#define COM_TIMER_IRQ SITL_IRQ_COM
+#define IC_DMA_IRQ_NAME SITL_IRQ_DMA
+#define USE_ADC
+#define DSHOT_PRIORITY_THRESHOLD 60
+// the SITL harness provides the real main(), the firmware main() is
+// started by the harness under this name
+#define main am32_main
 #endif
 
 #ifndef LOOP_FREQUENCY_HZ

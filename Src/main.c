@@ -234,8 +234,10 @@ an settings option)
 #include <string.h>
 #include <assert.h>
 
+#ifndef NXP
 #ifdef USE_LED_STRIP
 #include "WS2812.h"
+#endif
 #endif
 
 #ifdef USE_CRSF_INPUT
@@ -246,7 +248,7 @@ an settings option)
 #include "DroneCAN/DroneCAN.h"
 #endif
 
-#include <version.h>
+#include "version.h"
 
 void zcfoundroutine(void);
 
@@ -329,6 +331,9 @@ uint16_t stall_protect_target_interval = TARGET_STALL_PROTECTION_INTERVAL;
 uint16_t enter_sine_angle = 180;
 char do_once_sinemode = 0;
 uint8_t auto_advance_level;
+volatile uint8_t zero_throttle_brake_active;
+volatile uint8_t temp_comp_pwm;
+uint8_t brake_countdown;
 
 //============================= Servo Settings ==============================
 uint16_t servo_low_threshold = 1100; // anything below this point considered 0
@@ -342,7 +347,7 @@ uint16_t low_cell_volt_cutoff = 330; // 3.3volts per cell
 
 //=========================== END EEPROM Defaults ===========================
 
-const char filename[30] __attribute__((section(".file_name"))) = FILE_NAME;
+const char filename[30] AM32_FLASH_SECTION(".file_name") = FILE_NAME;
 _Static_assert(sizeof(FIRMWARE_NAME) <=13,"Firmware name too long");   // max 12 character firmware name plus NULL 
 
 // move these to targets folder or peripherals for each mcu
@@ -433,7 +438,11 @@ uint16_t ADC_smoothed_input = 0;
 volatile int16_t degrees_celsius;
 int16_t converted_degrees;
 uint8_t temperature_offset;
+#ifdef NXP	// raw temperature uses two 16-bit values
+uint16_t ADC_raw_temp[2] = {0};
+#else
 uint16_t ADC_raw_temp;
+#endif
 uint16_t ADC_raw_volts;
 uint16_t ADC_raw_current;
 uint16_t ADC_raw_input;
@@ -560,10 +569,19 @@ volatile uint16_t duty_cycle = 0;
 char step = 1;
 volatile uint32_t commutation_interval = 12500;
 volatile uint16_t waitTime = 0;
+
+// demag protection: COM_TIMER is armed as a zero cross watchdog after each commutation
+#define DEMAG_NONE 0
+#define DEMAG_COASTING 1      // one blind step taken, all phases off while waiting for zero cross
+#define DEMAG_RECOVERY_START 2 // zero cross found while coasting, commutating at 30 degrees
+#define DEMAG_RECOVERY_STEP 3  // first step after recovery, reduced power and 30 degree timing
+volatile uint8_t demag_watch = 0; // set when the pending COM_TIMER interrupt is the watchdog
+volatile uint8_t demag_state = DEMAG_NONE;
+uint8_t demag_cut_shift = 16; // power cut is duty >> shift, set from eepromBuffer.demag_comp
 uint16_t signaltimeout = 0;
 uint8_t ubAnalogWatchdogStatus = RESET;
 
-#ifdef NEED_INPUT_READY
+#if defined(NEED_INPUT_READY) || defined(NXP)
 volatile char input_ready = 0;
 #endif
 
@@ -596,7 +614,7 @@ int32_t doPidCalculations(struct fastPID* pidnow, int actual, int target)
 void loadEEpromSettings()
 {
     read_flash_bin(eepromBuffer.buffer, eeprom_address, sizeof(eepromBuffer.buffer));
-    if(eepromBuffer.eeprom_version < EEPROM_VERSION){
+    if(eepromBuffer.eeprom_version < 3){ // eeprom versions less than 3 had a firmware name string in these bytes 
       eepromBuffer.max_ramp = 160;    // 0.1% per ms to 25% per ms 
       eepromBuffer.minimum_duty_cycle = 1; // 0.2% to 51 percent
       eepromBuffer.disable_stick_calibration = 0; // 
@@ -605,10 +623,21 @@ void loadEEpromSettings()
       eepromBuffer.current_I = 0; // 0-255
       eepromBuffer.current_D = 100; // 0-255
       eepromBuffer.active_brake_power = 0; // 1-5 percent duty cycle
-      eepromBuffer.reserved_eeprom_3[0] = 0; //14-16  for crsf input
+      eepromBuffer.brake_on_zero_throttle = 0;
+      eepromBuffer.demag_comp = 0; // 14
+      eepromBuffer.reserved_eeprom_3[0] = 0; //15-16  for crsf input
       eepromBuffer.reserved_eeprom_3[1] = 0;
-      eepromBuffer.reserved_eeprom_3[2] = 0;
-      eepromBuffer.reserved_eeprom_3[3] = 0;
+    }
+    if (eepromBuffer.demag_comp > 4) { // blank or out of range, demag protection off
+      eepromBuffer.demag_comp = 0;
+    }
+    if (eepromBuffer.demag_comp > 1) {
+      demag_cut_shift = 7 - eepromBuffer.demag_comp; // 2 = 1/32, 3 = 1/16, 4 = 1/8
+    } else {
+      demag_cut_shift = 16; // 1 = coast only, duty >> 16 is no power cut
+    }
+    if(eepromBuffer.brake_on_zero_throttle > 9){ // byte 13 held a firmware name character (0x30 or similar) before eeprom version 4
+      eepromBuffer.brake_on_zero_throttle = 0;
     }
     // eepromBuffer.advance_level can either be set to 0-3 with config tools less than 1.90 or 10-42 with 1.90 or above 
     if (eepromBuffer.advance_level > 42 || (eepromBuffer.advance_level < 10 && eepromBuffer.advance_level > 3)){
@@ -701,6 +730,12 @@ void loadEEpromSettings()
 #ifdef GIGADEVICES
         TIMER_CCHP(TIMER0) |= dead_time_override;
 #endif
+#ifdef NXP
+    	for (int submodule = 0; submodule <= 2; submodule++) {
+    		FLEXPWM0->SM[submodule].DTCNT0 = PWM_DTCNT0_DTCNT0(dead_time_override);	//PWMA deadtime
+    		FLEXPWM0->SM[submodule].DTCNT1 = PWM_DTCNT1_DTCNT1(dead_time_override);	//PWMB deadtime
+    	}
+#endif
 #ifdef WCH
             TIM1->BDTR |= dead_time_override;
 #endif
@@ -709,7 +744,7 @@ void loadEEpromSettings()
             eepromBuffer.limits.temperature = 255;
         }
 
-        if (eepromBuffer.limits.current > 0 && eepromBuffer.limits.current < 100) {
+        if (eepromBuffer.limits.current > 0 && eepromBuffer.limits.current <= 100) {
             use_current_limit = 1;
         }
         
@@ -768,18 +803,36 @@ void loadEEpromSettings()
           }
         }
         
-        if (motor_kv < 300) {
+        if (motor_kv <= 20) {
             low_rpm_throttle_limit = 0;
         }
-        low_rpm_level = motor_kv / 100 / (32 / eepromBuffer.motor_poles);
-        high_rpm_level = motor_kv / 12 / (32 / eepromBuffer.motor_poles);				
+        // guard divisions for an erased eeprom (motor_poles 0 or 0xff),
+        // ARM hardware division returns 0 but it is UB in C
+        uint8_t rpm_level_div = 0;
+        if (eepromBuffer.motor_poles != 0) {
+            rpm_level_div = 32 / eepromBuffer.motor_poles;
+            if (rpm_level_div == 0) {
+                // poles above 32 truncate 32/poles to zero, which would pin
+                // low/high_rpm_level at 0 and silently disable the low rpm
+                // throttle limiter (map() then always returns out_max).
+                rpm_level_div = 1;
+            }
+        }
+
+        if (rpm_level_div != 0) {
+            low_rpm_level = motor_kv / 100 / rpm_level_div;
+            high_rpm_level = motor_kv / 12 / rpm_level_div;
+        } else {
+            low_rpm_level = 0;
+            high_rpm_level = 0;
+        }
     }
-    reverse_speed_threshold = map(motor_kv, 300, 3000, 1000, 500);
     if (eepromBuffer.bi_direction){
       polling_mode_changeover = POLLING_MODE_THRESHOLD / 2;
     }else{
       polling_mode_changeover = POLLING_MODE_THRESHOLD;
     }
+    temp_comp_pwm = eepromBuffer.comp_pwm;
 }
 
 void saveEEpromSettings()
@@ -802,7 +855,7 @@ uint16_t getSmoothedCurrent()
 
 void getBemfState()
 {
-    uint8_t current_state = 0;
+    uint32_t current_state = 0;
 #if defined(MCU_F031) || defined(MCU_G031)
     if (step == 1 || step == 4) {
         current_state = PHASE_C_EXTI_PORT->IDR & PHASE_C_EXTI_PIN;
@@ -814,6 +867,7 @@ void getBemfState()
         current_state = PHASE_B_EXTI_PORT->IDR & PHASE_B_EXTI_PIN;
     }
 #else
+    //Get current comparator output level
     current_state = !getCompOutputLevel(); // polarity reversed
 #endif
     if (rising) {
@@ -858,7 +912,7 @@ void commutate()
     rising = !rising;
 #endif
     __disable_irq(); // don't let dshot interrupt
-    if (!prop_brake_active) {
+    if (!prop_brake_active && demag_state != DEMAG_COASTING) {
         comStep(step);
     }
     __enable_irq();
@@ -879,18 +933,165 @@ void commutate()
 #endif
 }
 
+// move the sine table positions one electrical degree in the current direction
+static void sineStepPosition(void)
+{
+    if (!forward) {
+        phase_A_position++;
+        if (phase_A_position > 359) {
+            phase_A_position = 0;
+        }
+        phase_B_position++;
+        if (phase_B_position > 359) {
+            phase_B_position = 0;
+        }
+        phase_C_position++;
+        if (phase_C_position > 359) {
+            phase_C_position = 0;
+        }
+    } else {
+        phase_A_position--;
+        if (phase_A_position < 0) {
+            phase_A_position = 359;
+        }
+        phase_B_position--;
+        if (phase_B_position < 0) {
+            phase_B_position = 359;
+        }
+        phase_C_position--;
+        if (phase_C_position < 0) {
+            phase_C_position = 359;
+        }
+    }
+}
+
+#ifndef GIMBAL_MODE // gimbal mode positions the motor from the main loop
+#define USE_TIMER_SINE
+#endif
+
+#ifdef USE_TIMER_SINE
+/*
+ * Sine startup driven by the COM_TIMER interrupt (unused while in sine mode).
+ * The timer period is the step delay and each interrupt moves the sine angle
+ * one degree with advanceincrement(), so the electrical speed no longer
+ * depends on how long the main loop takes. COM_TIMER has no reload preload,
+ * so its period is only written right after an update: in the interrupt, or
+ * together with the forced update in START_COM_TIMER_PERIODIC.
+ */
+#define COM_TIMER_TICKS_PER_US 2 // COM_TIMER runs at 2mhz on all mcus
+
+void advanceincrement(void);
+
+volatile uint16_t sine_step_ticks = 100 * COM_TIMER_TICKS_PER_US; // COM_TIMER period of one degree, step_delay default
+volatile uint8_t sine_timer_active = 0;
+volatile uint8_t sine_changeover_request = 0; // stop the timer when phase A reaches 0
+uint32_t sine_ccr_scale; // pwmSin to compare value, 16.16 fixed point
+uint16_t sine_ccr_offset; // gate drive offset as compare value
+
+static void __attribute__((noinline)) stopSineTimer(void)
+{
+    if (sine_timer_active) {
+        sine_timer_active = 0;
+        // longest period, SET_AND_ENABLE_COM_INT() sets the next commutation period
+        STOP_COM_TIMER_PERIODIC(0xFFFF);
+    }
+}
+
+static void __attribute__((noinline)) sineTimerRoutine(void)
+{
+    // the counter has just restarted, so the next period can be written without reload preload
+    COM_TIMER_RELOAD_VALUE = sine_step_ticks;
+    if (armed && input > 48) {
+        advanceincrement();
+        if (!sine_changeover_request || phase_A_position != 0) {
+            return;
+        }
+    }
+    // throttle off, disarmed, or phase A reached 0 for the main loop changeover to bemf commutation
+    stopSineTimer();
+}
+
+static void startSineTimer(void)
+{
+    // the advanceincrement() compare formula with its divides done once here
+    sine_ccr_offset = (uint32_t)gate_drive_offset * TIMER1_MAX_ARR * eepromBuffer.sine_mode_power / 20000;
+    // (2 * arr * power << 16) / (divider * 20000), reduced by 8 to stay inside 32 bits
+    sine_ccr_scale = ((uint32_t)2 * TIMER1_MAX_ARR * eepromBuffer.sine_mode_power * 8192) / (SINE_DIVIDER * 2500);
+
+    DISABLE_COM_TIMER_INT();
+    sine_timer_active = 1;
+    sineTimerRoutine(); // first step now, as the blocking loop did
+    if (sine_timer_active) {
+        START_COM_TIMER_PERIODIC(sine_step_ticks);
+    }
+}
+#endif
+
+/*
+ * @brief 	Called by the COM_TIMER interrupt handler after the set wait time
+ * 			This computes how much to advance in a commutation step.
+ * 			This disables the COM_TIMER interrupt.
+ * 			Then it enables the comparator to generate its interrupt.
+ */
 void PeriodElapsedCallback()
 {
+#ifdef USE_TIMER_SINE
+    if (stepper_sine) {
+        if (sine_timer_active) {
+            sineTimerRoutine();
+        } else {
+            DISABLE_COM_TIMER_INT(); // stale interrupt, never commutate while in sine mode
+        }
+        return;
+    }
+#endif
     DISABLE_COM_TIMER_INT(); // disable interrupt
+    if (demag_watch) { // watchdog expired, no zero cross by the expected commutation time
+        demag_watch = 0;
+        if (running && !old_routine) {
+            maskPhaseInterrupts();
+            allOff();
+            demag_state = DEMAG_COASTING;
+            commutate(); // advance once without power and watch the next phase
+            enableCompInterrupts();
+        } else {
+            demag_state = DEMAG_NONE;
+        }
+        return; // stay coasting until a zero cross; do not arm another blind step
+    }
+    if (demag_state == DEMAG_RECOVERY_START) { // set reduced power before the next step is energized
+        demag_state = DEMAG_RECOVERY_STEP;
+        SET_DUTY_CYCLE_ALL(adjusted_duty_cycle - (adjusted_duty_cycle >> demag_cut_shift));
+    } else if (demag_state == DEMAG_RECOVERY_STEP) {
+        demag_state = DEMAG_NONE;
+        SET_DUTY_CYCLE_ALL(adjusted_duty_cycle);
+    }
     commutate();
     commutation_interval = ((commutation_interval)+((lastzctime + thiszctime) >> 1))>>1;
-  	if (!eepromBuffer.auto_advance) {
+    if (demag_state == DEMAG_RECOVERY_STEP) {
+      advance = commutation_interval >> 1; // 30 degrees
+    } else if (!eepromBuffer.auto_advance) {
 	  advance = (commutation_interval * temp_advance) >> 6; // 60 divde 64 0.9375 degree increments
 	} else {
 	  advance = (commutation_interval * auto_advance_level) >> 6; // 60 divde 64 0.9375 degree increments
     }
     waitTime = (commutation_interval >> 1) - advance;
     if (!old_routine) {
+        if (eepromBuffer.demag_comp) {
+            // Allow 2 intervals during recovery, otherwise 1.25; a zero cross re-arms COM_TIMER first.
+            uint32_t timeout;
+            if (demag_state == DEMAG_RECOVERY_STEP) {
+                timeout = commutation_interval * 2;
+            } else {
+                timeout = commutation_interval + (commutation_interval >> 2);
+            }
+            demag_watch = 1;
+            if (timeout > 0xFFFF) {
+                SET_AND_ENABLE_COM_INT(0xFFFF);
+            } else {
+                SET_AND_ENABLE_COM_INT(timeout);
+            }
+        }
         enableCompInterrupts(); // enable comp interrupt
     }
     if (zero_crosses < 10000) {
@@ -898,6 +1099,11 @@ void PeriodElapsedCallback()
     }
 }
 
+/*
+ * @brief 	Called by the comparator interrupt handler.
+ * 			Disables the comparator interrupt.
+ * 			Enables the COM_TIMER and sets it to generate an interrupt after the wait time.
+ */
 void interruptRoutine()
 {
 //   if (average_interval > 125) {
@@ -914,7 +1120,7 @@ void interruptRoutine()
 //    }
         for (int i = 0; i < filter_level; i++) {
 #if defined(MCU_F031) || defined(MCU_G031)
-            if (((current_GPIO_PORT->IDR & current_GPIO_PIN) == !(rising))) {
+            if (((current_GPIO_PORT->IDR & current_GPIO_PIN) != 0) == !rising) {
 #else
             if (getCompOutputLevel() == rising) {
 #endif
@@ -924,14 +1130,23 @@ void interruptRoutine()
     __disable_irq();
     maskPhaseInterrupts();
     lastzctime = thiszctime;
-    thiszctime = INTERVAL_TIMER_COUNT;  
+    thiszctime = INTERVAL_TIMER_COUNT;
     SET_INTERVAL_TIMER_COUNT(0);
-    SET_AND_ENABLE_COM_INT(waitTime+1); // enable COM_TIMER interrupt
+    demag_watch = 0;
+    if (demag_state == DEMAG_COASTING) { // zero cross found while coasting, commutate now at 30 degrees
+        thiszctime >>= 1; // one missed crossing: measured span covers two sectors
+        demag_state = DEMAG_RECOVERY_START;
+        SET_AND_ENABLE_COM_INT(1);
+    } else {
+        SET_AND_ENABLE_COM_INT(waitTime+1); // enable COM_TIMER interrupt
+    }
     __enable_irq();
 }
 
 void startMotor()
 {
+    demag_watch = 0;
+    demag_state = DEMAG_NONE;
     if (running == 0) {
         commutate();
         commutation_interval = 10000;
@@ -1468,12 +1683,35 @@ void tenKhzRoutine()
             }
 
         if ((armed && running) && input > 47) {
-            if (eepromBuffer.variable_pwm) {
-            }
+          if(zero_throttle_brake_active){
+            zero_throttle_brake_active = 0;
+            temp_comp_pwm = eepromBuffer.comp_pwm;
+          }else{
             adjusted_duty_cycle = ((duty_cycle * tim1_arr) / 2000) + 1;
-
+        }
         } else {
-
+          if(running && input < 47){ // brake on zero throttle behavior while motor is still rotating
+            if(eepromBuffer.brake_on_zero_throttle == 1){   // coast on 0 throttle
+              temp_comp_pwm = 0;                            // tracks rpm until stopped 
+              zero_throttle_brake_active = 1;
+            }
+              if(eepromBuffer.brake_on_zero_throttle == 2){   // motor brake on 0 throttle    
+              temp_comp_pwm = 1;                             // tracks rpm until stopped
+              zero_throttle_brake_active = 1;
+            }
+              if((eepromBuffer.brake_on_zero_throttle > 2) && (eepromBuffer.brake_on_zero_throttle < 10)){   // brake on 0 throttle after 2 + x seconds
+              if(zero_throttle_brake_active == 0){
+                brake_countdown = eepromBuffer.brake_on_zero_throttle - 2;  // brake countdown decremented in 10khz routine
+                tenkhzcounter = 10000; 
+              }
+              if((brake_countdown == 0) && (zero_throttle_brake_active == 1)){
+                zero_crosses = 0;                          // after countdown forces the brake on stop behavior 
+                running = 0;                               // stops tracking rpm
+              }
+              zero_throttle_brake_active = 1;
+              }
+              adjusted_duty_cycle = ((duty_cycle * tim1_arr) / 2000);
+          } else{  // input less than 47 and not running, normal brake on stop behavior
             if (prop_brake_active) {
               adjusted_duty_cycle =  tim1_arr - ((prop_brake_duty_cycle * tim1_arr) / 2000);
             } else {
@@ -1484,10 +1722,15 @@ void tenKhzRoutine()
                 adjusted_duty_cycle = ((duty_cycle * tim1_arr) / 2000);
             }
             }
+          }
         }
         last_duty_cycle = duty_cycle;
         SET_AUTO_RELOAD_PWM(tim1_arr);
-        SET_DUTY_CYCLE_ALL(adjusted_duty_cycle);
+        if (demag_state == DEMAG_RECOVERY_STEP) { // hold reduced power for the step after demag recovery
+            SET_DUTY_CYCLE_ALL(adjusted_duty_cycle - (adjusted_duty_cycle >> demag_cut_shift));
+        } else {
+            SET_DUTY_CYCLE_ALL(adjusted_duty_cycle);
+        }
     }
 #endif // ndef brushed_mode
 #if defined(FIXED_DUTY_MODE) || defined(FIXED_SPEED_MODE)
@@ -1512,7 +1755,11 @@ void processDshot()
         compute_dshot_flag = 0;
     }
     if (compute_dshot_flag == 2) {
+      if(e_com_time > 65535){    // beyond dshot range
+        make_dshot_package(65535);
+      }else{
         make_dshot_package(e_com_time);
+      }
         compute_dshot_flag = 0;
         return;
     }
@@ -1521,49 +1768,24 @@ void processDshot()
 
 void advanceincrement()
 {
-    if (!forward) {
-        phase_A_position++;
-        if (phase_A_position > 359) {
-            phase_A_position = 0;
-        }
-        phase_B_position++;
-        if (phase_B_position > 359) {
-            phase_B_position = 0;
-        }
-        phase_C_position++;
-        if (phase_C_position > 359) {
-            phase_C_position = 0;
-        }
-    } else {
-        phase_A_position--;
-        if (phase_A_position < 0) {
-            phase_A_position = 359;
-        }
-        phase_B_position--;
-        if (phase_B_position < 0) {
-            phase_B_position = 359;
-        }
-        phase_C_position--;
-        if (phase_C_position < 0) {
-            phase_C_position = 359;
-        }
-    }
+    sineStepPosition();
 #ifdef GIMBAL_MODE
     setPWMCompare1(((2 * pwmSin[phase_A_position]) + gate_drive_offset) * TIMER1_MAX_ARR / 2000);
     setPWMCompare2(((2 * pwmSin[phase_B_position]) + gate_drive_offset) * TIMER1_MAX_ARR / 2000);
     setPWMCompare3(((2 * pwmSin[phase_C_position]) + gate_drive_offset) * TIMER1_MAX_ARR / 2000);
 #else
-    setPWMCompare1(
-        (((2 * pwmSin[phase_A_position] / SINE_DIVIDER) + gate_drive_offset) * TIMER1_MAX_ARR / 2000) * eepromBuffer.sine_mode_power / 10);
-    setPWMCompare2(
-        (((2 * pwmSin[phase_B_position] / SINE_DIVIDER) + gate_drive_offset) * TIMER1_MAX_ARR / 2000) * eepromBuffer.sine_mode_power / 10);
-    setPWMCompare3(
-        (((2 * pwmSin[phase_C_position] / SINE_DIVIDER) + gate_drive_offset) * TIMER1_MAX_ARR / 2000) * eepromBuffer.sine_mode_power / 10);
+    // scale and offset are set in startSineTimer()
+    setPWMCompare1(sine_ccr_offset + ((pwmSin[phase_A_position] * sine_ccr_scale) >> 16));
+    setPWMCompare2(sine_ccr_offset + ((pwmSin[phase_B_position] * sine_ccr_scale) >> 16));
+    setPWMCompare3(sine_ccr_offset + ((pwmSin[phase_C_position] * sine_ccr_scale) >> 16));
 #endif
 }
 
 void zcfoundroutine()
 { // only used in polling mode, blocking routine.
+    DISABLE_COM_TIMER_INT(); // cancel any pending demag watchdog, polling commutates directly
+    demag_watch = 0;
+    demag_state = DEMAG_NONE;
     thiszctime = INTERVAL_TIMER_COUNT;
     SET_INTERVAL_TIMER_COUNT(0);
     commutation_interval = (thiszctime + (3 * commutation_interval)) / 4;
@@ -1583,6 +1805,11 @@ void zcfoundroutine()
 #ifdef MCU_AT32
 		COM_TIMER->pr = waitTime;
 #endif
+#ifdef NXP
+//	COM_TIMER->MSR[0] = waitTime;
+	COM_TIMER->MR[0] = waitTime;
+#endif
+
     commutate();
     bemfcounter = 0;
     bad_count = 0;
@@ -1641,7 +1868,7 @@ void runBrushedLoop()
 
     if (use_current_limit) {
         use_current_limit_adjust -= (int16_t)(doPidCalculations(&currentPid, actual_current,
-                                                  CURRENT_LIMIT * 100)
+                                                  eepromBuffer.limits.current * 100)
             / 10000);
         if (use_current_limit_adjust < minimum_duty_cycle) {
             use_current_limit_adjust = minimum_duty_cycle;
@@ -1672,6 +1899,20 @@ void runBrushedLoop()
  */
 static void checkDeviceInfo(void)
 {
+#ifdef MCU_SITL
+    // no bootloader device info page in SITL
+    return;
+#endif
+#ifdef NXP
+    uint32_t pflashBlockBase  = 0U;
+    uint32_t pflashTotalSize  = 0U;
+    uint32_t pflashSectorSize = 0U;
+
+    //Get flash properties
+    FLASH_API->flash_get_property(&s_flashDriver, kFLASH_PropertyPflashBlockBaseAddr, &pflashBlockBase);
+    FLASH_API->flash_get_property(&s_flashDriver, kFLASH_PropertyPflashSectorSize, &pflashSectorSize);
+    FLASH_API->flash_get_property(&s_flashDriver, kFLASH_PropertyPflashTotalSize, &pflashTotalSize);
+#else
 #define DEVINFO_MAGIC1 0x5925e3da
 #define DEVINFO_MAGIC2 0x4eb863d9
 
@@ -1697,6 +1938,7 @@ static void checkDeviceInfo(void)
             eeprom_address = 0x0801f800;
             break;
     }
+#endif
 
     // TODO: check pin code and reboot to bootloader if incorrect
 
@@ -1705,11 +1947,19 @@ static void checkDeviceInfo(void)
 int main(void)
 {
 
+#ifdef NXP
+    initCorePeripherals();
+    checkDeviceInfo();
+    loadEEpromSettings();
+    enableCorePeripherals();
+    initAfterJump();
+#else
     initAfterJump();
     checkDeviceInfo();
     initCorePeripherals();
     enableCorePeripherals();
     loadEEpromSettings();
+#endif
 
     if (VERSION_MAJOR != eepromBuffer.version.major || VERSION_MINOR != eepromBuffer.version.minor || EEPROM_VERSION > eepromBuffer.eeprom_version) {
         eepromBuffer.version.major = VERSION_MAJOR;
@@ -1734,8 +1984,9 @@ int main(void)
         eepromBuffer.use_sine_start = 0;
         low_rpm_throttle_limit = 1;
         eepromBuffer.variable_pwm = 0;
-        // eepromBuffer.stall_protection = 1;
+        eepromBuffer.brake_on_zero_throttle = 0;
         eepromBuffer.comp_pwm = 0;
+        temp_comp_pwm = 0;
         eepromBuffer.stuck_rotor_protection = 0;
         minimum_duty_cycle = minimum_duty_cycle + 50;
         stall_protect_minimum_duty = stall_protect_minimum_duty + 50;
@@ -1841,7 +2092,8 @@ int main(void)
 #endif
 
     while (1) {
-e_com_time = ((commutation_intervals[0] + commutation_intervals[1] + commutation_intervals[2] + commutation_intervals[3] + commutation_intervals[4] + commutation_intervals[5]) + 4) >> 1; // COMMUTATION INTERVAL IS 0.5US INCREMENTS
+e_com_time = ((commutation_intervals[0] + commutation_intervals[1] + commutation_intervals[2] + commutation_intervals[3] + commutation_intervals[4] + commutation_intervals[5]) + 4) >> 1; // COMMUTATION INTERVAL IS 0.5US INCREMENTS 
+
 #if defined(FIXED_DUTY_MODE) || defined(FIXED_SPEED_MODE)
         setInput();
 #endif
@@ -1939,6 +2191,9 @@ if(zero_crosses < 5){
         if (tenkhzcounter > LOOP_FREQUENCY_HZ) { // 1s sample interval 10000
             consumed_current += (actual_current << 16) / 360;
             tenkhzcounter = 0;
+            if(brake_countdown > 0){
+              brake_countdown--;
+            }
         }
 
 #ifndef BRUSHED_MODE
@@ -1958,7 +2213,7 @@ if(zero_crosses < 5){
                 bemf_timeout_happened = 0;
             }
         } else {
-            if (adjusted_input < 150) { // startup duty cycle should be low enough to not burn motor
+            if (adjusted_input < 300) { // startup duty cycle should be low enough to not burn motor
                 bemf_timeout = 100;
             } else {
                 bemf_timeout = 10;
@@ -1984,7 +2239,32 @@ if(zero_crosses < 5){
             last_average_interval = average_interval;
         }
 
-#if !defined(MCU_G031) && !defined(NEED_INPUT_READY)
+#if !defined(NEED_INPUT_READY)
+#ifdef NXP
+	if (dshot_telemetry && (commutation_interval > DSHOT_PRIORITY_THRESHOLD)) {
+		NVIC_SetPriority(IC_DMA_IRQ_NAME, 0);
+		NVIC_SetPriority(COM_TIMER_IRQ, 1);
+		NVIC_SetPriority(COMP0_IRQ, 1);
+		NVIC_SetPriority(COMP1_IRQ, 1);
+	} else {
+		NVIC_SetPriority(IC_DMA_IRQ_NAME, 1);
+		NVIC_SetPriority(COM_TIMER_IRQ, 0);
+		NVIC_SetPriority(COMP0_IRQ, 0);
+		NVIC_SetPriority(COMP1_IRQ, 0);
+	}
+#elif defined(MCU_G031)
+        if (dshot_telemetry && (commutation_interval > DSHOT_PRIORITY_THRESHOLD)) {
+            NVIC_SetPriority(IC_DMA_IRQ_NAME, 0);
+            NVIC_SetPriority(COM_TIMER_IRQ, 1);
+            NVIC_SetPriority(EXTI_IRQ1_NAME, 1);
+            NVIC_SetPriority(EXTI_IRQ2_NAME, 1);
+        } else {
+            NVIC_SetPriority(IC_DMA_IRQ_NAME, 1);
+            NVIC_SetPriority(COM_TIMER_IRQ, 0);
+            NVIC_SetPriority(EXTI_IRQ1_NAME, 0);
+            NVIC_SetPriority(EXTI_IRQ2_NAME, 0);
+        }
+#else
         if (dshot_telemetry && (commutation_interval > DSHOT_PRIORITY_THRESHOLD)) {
              NVIC_SetPriority(IC_DMA_IRQ_NAME, 0);
              NVIC_SetPriority(COM_TIMER_IRQ, 1);
@@ -1994,6 +2274,7 @@ if(zero_crosses < 5){
              NVIC_SetPriority(COM_TIMER_IRQ, 0);
              NVIC_SetPriority(COMPARATOR_IRQ, 0);
          }
+#endif
 #endif
         if (send_telemetry) {
 #ifdef USE_SERIAL_TELEMETRY
@@ -2008,22 +2289,30 @@ if(zero_crosses < 5){
            send_esc_info_flag = 0;
         }
         if (PROCESS_ADC_FLAG == 1) { // for adc and telemetry set adc counter at 1khz loop rate
+          ADC_DMA_Callback(); // common to all, Call ADC_DMA callback to get raw data
+#ifdef NO_CURRENT_SENSE
+          ADC_raw_current = 0;
+#endif
+#ifdef NO_VOLTAGE_SENSE
+          ADC_raw_volts = 0;
+#endif          
 #if defined(STMICRO)
-            ADC_DMA_Callback();
             LL_ADC_REG_StartConversion(ADC1);
 #ifdef USE_ADC_1_2
           LL_ADC_REG_StartConversion(ADC2);
-#endif          
+#endif
+        #ifdef HAVE_CONVERT_TEMPERATURE
+            converted_degrees = convertTemperature(ADC_raw_ntc);
+        #else
             converted_degrees = __LL_ADC_CALC_TEMPERATURE(3300, ADC_raw_temp, LL_ADC_RESOLUTION_12B);
+        #endif
 #endif
 #ifdef MCU_GDE23
-            ADC_DMA_Callback();
             // converted_degrees = (1.43 - ADC_raw_temp * 3.3 / 4096) * 1000 / 4.3 + 25;
             converted_degrees = ((int32_t)(357.5581395348837f * (1 << 16)) - ADC_raw_temp * (int32_t)(0.18736373546511628f * (1 << 16))) >> 16;
-            adc_software_trigger_enable(ADC_REGULAR_CHANNEL);
+            ADC_CTL1 |= ADC_CTL1_SWRCST; // software trigger the regular group
 #endif
-#ifdef ARTERY
-            ADC_DMA_Callback();
+#ifdef ARTERY            
             adc_ordinary_software_trigger_enable(ADC1, TRUE);
     #ifdef USE_NTC
             converted_degrees = getNTCDegrees(ADC_raw_ntc);
@@ -2031,17 +2320,31 @@ if(zero_crosses < 5){
             converted_degrees = getConvertedDegrees(ADC_raw_temp);
     #endif
 #endif
+#ifdef NXP
+            //Convert temperature data to actual temperature in degrees Celsius
+            converted_degrees = computeTemperature(ADC_raw_temp[0], ADC_raw_temp[1]);
+            //Start ADC conversion
+            startADCConversion();
+#endif
 #ifdef WCH
             startADCConversion( );
             converted_degrees = getConvertedDegrees(ADC_raw_temp);
 #endif
-            degrees_celsius = converted_degrees;
+	        degrees_celsius = converted_degrees;
+#ifdef NXP
+            //MCXA has 16-bit ADC data
+            battery_voltage = ((7 * battery_voltage) + ((ADC_raw_volts * 3300 / 65535 * VOLTAGE_DIVIDER) / 100)) / 8;
+            smoothed_raw_current = getSmoothedCurrent();
+            //Actual current is in 10mA, so 1 = 10mA
+            actual_current = (((smoothed_raw_current * 3300 / 65535) - CURRENT_OFFSET) * 100) / (MILLIVOLT_PER_AMP);
+#else
             battery_voltage = ((7 * battery_voltage) + ((ADC_raw_volts * 3300 / 4095 * VOLTAGE_DIVIDER) / 100)) >> 3;
             smoothed_raw_current = getSmoothedCurrent();
             actual_current = ((smoothed_raw_current * 3300 / 41) - (CURRENT_OFFSET * 100)) / (MILLIVOLT_PER_AMP);
+#endif
             if (actual_current < 0) {
                 actual_current = 0;
-            }             
+            }
             if (eepromBuffer.low_voltage_cut_off == 1) {  
                 if (battery_voltage < (cell_count * low_cell_volt_cutoff)) {
                   low_voltage_count++;
@@ -2052,7 +2355,7 @@ if(zero_crosses < 5){
                 }
             }
             if (eepromBuffer.low_voltage_cut_off == 2 ){   // absolute cut off
-              if (battery_voltage <  eepromBuffer.absolute_voltage_cutoff) {
+              if (battery_voltage <  (eepromBuffer.absolute_voltage_cutoff * 50)) {
                 low_voltage_count++;    
                 } else {
                   if(!LOW_VOLTAGE_CUTOFF){
@@ -2086,6 +2389,7 @@ if(zero_crosses < 5){
         if (newinput > 2000) {
             newinput = 2000;
         }
+        input_ready = 1;       
 #endif
         stuckcounter = 0;
         if (stepper_sine == 0) {
@@ -2142,9 +2446,12 @@ if(zero_crosses < 5){
                 }
             }
 #endif
-            if (INTERVAL_TIMER_COUNT > 45000 && running == 1) {
+            if (INTERVAL_TIMER_COUNT > 45000) {
+              zero_throttle_brake_active = 0;   // reset zero throttle brake on back emf timeout (rotation stop)
+              if(running){
                 bemf_timeout_happened++;
-
+                
+                temp_comp_pwm = eepromBuffer.comp_pwm;
                 maskPhaseInterrupts();
                 old_routine = 1;
                 if (input < 48) {
@@ -2153,6 +2460,7 @@ if(zero_crosses < 5){
                 }
                 zero_crosses = 0;
                 zcfoundroutine();
+              }
             }
         } else { // stepper sine
 
@@ -2180,32 +2488,47 @@ if(zero_crosses < 5){
 #else
 
             if (input > 48 && armed) {
-
-                if (input > 48 && input < 137) { // sine wave stepper
-
+                if (one_khz_loop_counter > PID_LOOP_DIVIDER) { // loop is no longer paced by the step delay, keep adc at 1khz
+                    one_khz_loop_counter = 0;
+                    PROCESS_ADC_FLAG = 1;
+                }
+                if (input < 137) { // sine wave stepper
                     if (do_once_sinemode) {
+                        // a cancelled changeover leaves the sine timer running, stop it so it restarts below
+                        stopSineTimer();
                         // disable commutation interrupt in case set
                         DISABLE_COM_TIMER_INT();
                         maskPhaseInterrupts();
+                        // drop any demag watchdog or coasting state from six step, a coasting
+                        // state would make the changeover commutate() skip comStep()
+                        demag_watch = 0;
+                        demag_state = DEMAG_NONE;
                         SET_DUTY_CYCLE_ALL(0);
                         allpwm();
                         do_once_sinemode = 0;
                     }
-                    advanceincrement();
                     step_delay = map(input, 48, 120, 7000 / eepromBuffer.motor_poles, 810 / eepromBuffer.motor_poles);
-                    delayMicros(step_delay);
+                    sine_step_ticks = step_delay * COM_TIMER_TICKS_PER_US; // the interrupt applies it from the next step
+                    sine_changeover_request = 0;
+                    if (!sine_timer_active) {
+                        startSineTimer();
+                    }
                     e_rpm = 600 / step_delay; // in hundreds so 33 e_rpm is 3300 actual erpm
-
+                    e_com_time = step_delay * 360;
                 } else {
                     do_once_sinemode = 1;
-                    advanceincrement();
                     if (input > 200) {
+                        stopSineTimer();
                         phase_A_position = 0;
-                        step_delay = 80;
+                    } else {
+                        // keep stepping at the last speed until phase A reaches 0
+                        sine_changeover_request = 1;
+                        if (!sine_timer_active && phase_A_position != 0) {
+                            startSineTimer();
+                        }
                     }
-
-                    delayMicros(step_delay);
-                    if (phase_A_position == 0) {
+                    if (!sine_timer_active && phase_A_position == 0) {
+                        sine_changeover_request = 0;
                         stepper_sine = 0;
                         running = 1;
                         old_routine = 1;
@@ -2215,8 +2538,9 @@ if(zero_crosses < 5){
                         SET_INTERVAL_TIMER_COUNT(9000);
                         zero_crosses = 20;
                         prop_brake_active = 0;
+                        demag_watch = 0;
+                        demag_state = DEMAG_NONE; // commutate() must energize the changeover step
                         step = changeover_step;
-                        // comStep(step);// rising bemf on a same as position 0.
                         if (eepromBuffer.stall_protection) {
                             last_duty_cycle = stall_protect_minimum_duty;
                         }
@@ -2226,6 +2550,9 @@ if(zero_crosses < 5){
                 }
 
             } else {
+                stopSineTimer();
+                sine_changeover_request = 0;
+                running = 0;
                 do_once_sinemode = 1;
                 if (eepromBuffer.brake_on_stop == 1) {
 #ifndef PWM_ENABLE_BRIDGE
